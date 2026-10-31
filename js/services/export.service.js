@@ -328,140 +328,173 @@ export const ExportService = {
     setTimeout(() => URL.revokeObjectURL(url), 500);
   },
 
-  async exportCaMonthly(session, className, month) {
-    const ExcelJS = await loadVendor('vendor/exceljs.min.js', 'ExcelJS');
-    const schema = MarksService.schemaForClass(className);
-    if (!schema) throw new Error('No schema for ' + className);
+async exportCaMonthly(session, className, month) {
+  const ExcelJS = await loadVendor('vendor/exceljs.min.js', 'ExcelJS');
+  const schema = MarksService.schemaForClass(className);
+  if (!schema) throw new Error('No schema for ' + className);
 
-    const learners = LearnerService.listBySchool(session.emis, className);
-    if (!learners.length) throw new Error('No learners in ' + className);
+  const learners = LearnerService.listBySchool(session.emis, className);
+  if (!learners.length) throw new Error('No learners in ' + className);
 
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Bandawe Zone APMS';
-    const ws = wb.addWorksheet(this._safeSheetName(className + ' ' + month));
+  const ranked = MarksService.rankClassCAMonth(session.emis, className, month);
+  const summary = MarksService.summarizeCA(ranked);
 
-    ws.columns = [
-      { width: 8 }, { width: 12 }, { width: 26 },
-      ...schema.subjects.map(() => ({ width: 10 })),
-      { width: 10 },
-    ];
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Bandawe Zone APMS';
+  wb.created = new Date();
 
-    // Header block
-    const titleRow = ws.addRow([`CONTINUOUS ASSESSMENT — ${month}`]);
-    ws.mergeCells(titleRow.number, 1, titleRow.number, 3 + schema.subjects.length + 1);
-    titleRow.getCell(1).font = { bold: true, size: 14 };
-    titleRow.getCell(1).alignment = { horizontal: 'center' };
+  const ws = wb.addWorksheet(this._safeSheetName(className + ' ' + month), {
+    properties: { defaultRowHeight: 16 },
+  });
 
-    ws.addRow([session.name]);
-    ws.addRow([`${session.zone || 'Bandawe'} Zone · ${className} · ${month}`]);
-    ws.addRow([`Academic Year ${AppState.academicConfig.year} · ${AppState.academicConfig.term}`]);
-    ws.addRow([]);
+  const subjectCount = schema.subjects.length;
+  const totalCols = 3 + subjectCount + 4; // Pos, LIN, Name + subjects + Total, Avg%, Grade, Status
 
-    // Table header
-    const head = ['Pos', 'LIN', 'Name', ...schema.subjects.map(sc => SUBJECT_BY_CODE[sc].short), 'Avg'];
-    const headRow = ws.addRow(head);
-    headRow.eachCell(cell => {
-      cell.font = { bold: true };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF081C2E' } };
-      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      cell.alignment = { horizontal: 'center' };
-    });
+  ws.columns = [
+    { width: 6 }, { width: 12 }, { width: 26 },
+    ...schema.subjects.map(() => ({ width: 10 })),
+    { width: 12 }, { width: 8 }, { width: 8 }, { width: 10 },
+  ];
 
-    // Data
-    learners.forEach((l, idx) => {
-      const row = [idx + 1, l.lin, l.name];
-      let sum = 0, count = 0;
-      schema.subjects.forEach(sc => {
-        const v = AppState.marks.ca?.[l.lin]?.[sc]?.[month];
-        if (typeof v === 'number') { sum += v; count++; row.push(v); }
-        else row.push('');
-      });
-      row.push(count ? +(sum / count).toFixed(1) : '');
-      ws.addRow(row);
-    });
+  // Header block
+  const headers = [
+    `CONTINUOUS ASSESSMENT — ${month}`,
+    session.name,
+    `${session.zone || 'Bandawe'} Zone · ${className}`,
+    `Academic Year ${AppState.academicConfig.year} · ${AppState.academicConfig.term}`,
+  ];
+  headers.forEach((txt, i) => {
+    const row = ws.addRow([txt]);
+    row.height = 22;
+    ws.mergeCells(row.number, 1, row.number, totalCols);
+    const cell = row.getCell(1);
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.font = { bold: true, size: i === 0 ? 14 : i === 1 ? 13 : 11 };
+    if (i === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF59E0B' } };
+    else cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+  });
 
-    const buf = await wb.xlsx.writeBuffer();
-    this._download(buf, `CA_${className}_${month}_${session.emis}.xlsx`);
-  },
+  ws.addRow([]);
 
-  async exportCaTerm(session, className, months) {
-    const ExcelJS = await loadVendor('vendor/exceljs.min.js', 'ExcelJS');
-    const schema = MarksService.schemaForClass(className);
-    if (!schema) throw new Error('No schema for ' + className);
+  // Table header
+  const head = ['Pos', 'LIN', 'Name',
+    ...schema.subjects.map(sc => SUBJECT_BY_CODE[sc].short),
+    'Total', 'Avg %', 'Grade', 'Status'];
+  const headRow = ws.addRow(head);
+  headRow.height = 24;
+  headRow.eachCell(cell => {
+    cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF081C2E' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
 
-    const learners = LearnerService.listBySchool(session.emis, className);
-    if (!learners.length) throw new Error('No learners in ' + className);
+  // Data rows
+  ranked.forEach(r => {
+    const l = r.learner;
+    const rowData = [r.position, l.lin, l.name];
+    r.scores.forEach(sc => rowData.push(sc === null ? '' : sc));
+    rowData.push(`${r.total}/${r.maxTotal}`, r.avgPercent, r.grade, r.status);
+    ws.addRow(rowData);
+  });
 
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Bandawe Zone APMS';
-    const ws = wb.addWorksheet(this._safeSheetName(className + ' CA Term'));
+  // Summary
+  ws.addRow([]);
+  const sumTitle = ws.addRow(['SUMMARY']);
+  ws.mergeCells(sumTitle.number, 1, sumTitle.number, totalCols);
+  sumTitle.getCell(1).font = { bold: true, size: 11, color: { argb: 'FFFFFFFF' } };
+  sumTitle.getCell(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF081C2E' } };
+  sumTitle.getCell(1).alignment = { horizontal: 'center' };
 
-    // Columns: Pos, LIN, Name, per-subject (each subject has its months + avg)
-    const cols = [{ width: 8 }, { width: 12 }, { width: 26 }];
-    schema.subjects.forEach(() => {
-      months.forEach(() => cols.push({ width: 9 }));
-      cols.push({ width: 10 });
-    });
-    cols.push({ width: 10 });
-    ws.columns = cols;
+  const sumHead = ws.addRow(['Metric', 'Value']);
+  sumHead.eachCell(c => {
+    c.font = { bold: true, size: 10 };
+    c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+  });
 
-    // Title
-    const titleRow = ws.addRow([`CONTINUOUS ASSESSMENT — FULL TERM`]);
-    ws.mergeCells(titleRow.number, 1, titleRow.number, cols.length);
-    titleRow.getCell(1).font = { bold: true, size: 14 };
-    titleRow.getCell(1).alignment = { horizontal: 'center' };
+  [['Total Entered', summary.total],
+   ['Total Sat', summary.sat],
+   ['Total Passed', summary.passed],
+   ['Pass Rate', `${summary.passRate}%`]].forEach(row => {
+    const r = ws.addRow(row);
+    r.getCell(1).font = { bold: true, size: 10 };
+    r.getCell(2).alignment = { horizontal: 'center' };
+  });
 
-    ws.addRow([session.name]);
-    ws.addRow([`${session.zone || 'Bandawe'} Zone · ${className}`]);
-    ws.addRow([`Academic Year ${AppState.academicConfig.year} · ${AppState.academicConfig.term}`]);
-    ws.addRow([]);
+  const buf = await wb.xlsx.writeBuffer();
+  this._download(buf, `CA_${className}_${month}_${session.emis}.xlsx`);
+},
 
-    // Header: subject months
-    const headRow1 = ['', '', ''];
-    const headRow2 = ['Pos', 'LIN', 'Name'];
+async exportCaTerm(session, className, months) {
+  const ExcelJS = await loadVendor('vendor/exceljs.min.js', 'ExcelJS');
+  const schema = MarksService.schemaForClass(className);
+  if (!schema) throw new Error('No schema for ' + className);
+
+  const learners = LearnerService.listBySchool(session.emis, className);
+  if (!learners.length) throw new Error('No learners in ' + className);
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'Bandawe Zone APMS';
+  wb.created = new Date();
+
+  const ws = wb.addWorksheet(this._safeSheetName(className + ' CA Term'), {
+    properties: { defaultRowHeight: 16 },
+  });
+
+  const subjectCount = schema.subjects.length;
+  const totalCols = 3 + subjectCount + 1; // Pos, LIN, Name + subjects + Term Avg
+
+  ws.columns = [
+    { width: 6 }, { width: 12 }, { width: 26 },
+    ...schema.subjects.map(() => ({ width: 12 })),
+    { width: 12 },
+  ];
+
+  // Header block
+  const headers = [
+    `CONTINUOUS ASSESSMENT — FULL TERM`,
+    session.name,
+    `${session.zone || 'Bandawe'} Zone · ${className}`,
+    `Academic Year ${AppState.academicConfig.year} · ${AppState.academicConfig.term}`,
+    `Months: ${months.join(' · ')}`,
+  ];
+  headers.forEach((txt, i) => {
+    const row = ws.addRow([txt]);
+    row.height = 22;
+    ws.mergeCells(row.number, 1, row.number, totalCols);
+    const cell = row.getCell(1);
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.font = { bold: true, size: i === 0 ? 14 : i === 1 ? 13 : 11 };
+    if (i === 0) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF59E0B' } };
+    else cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+  });
+
+  ws.addRow([]);
+
+  // Table header
+  const head = ['Pos', 'LIN', 'Name',
+    ...schema.subjects.map(sc => SUBJECT_BY_CODE[sc].short),
+    'Term Avg'];
+  const headRow = ws.addRow(head);
+  headRow.height = 24;
+  headRow.eachCell(cell => {
+    cell.font = { bold: true, size: 10, color: { argb: 'FFFFFFFF' } };
+    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF081C2E' } };
+    cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+  });
+
+  // Data rows — subject column shows average across months
+  learners.forEach((l, idx) => {
+    const rowData = [idx + 1, l.lin, l.name];
     schema.subjects.forEach(sc => {
-      const short = SUBJECT_BY_CODE[sc].short;
-      months.forEach(() => headRow1.push(short));
-      headRow1.push(short + ' Avg');
-      headRow2.push(...months);
-      headRow2.push('Avg');
+      const avg = MarksService.caSubjectAverage(l.lin, sc, months);
+      rowData.push(avg === null ? '' : avg);
     });
-    // first row: subject names spanning months
-    const r1 = ws.addRow(headRow1);
-    r1.eachCell(cell => {
-      cell.font = { bold: true };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF081C2E' } };
-      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-      cell.alignment = { horizontal: 'center' };
-    });
-    const r2 = ws.addRow(headRow2);
-    r2.eachCell(cell => {
-      cell.font = { bold: true, size: 9 };
-      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-      cell.alignment = { horizontal: 'center' };
-    });
+    const termAvg = MarksService.caTermAverage(l.lin, schema.subjects, months);
+    rowData.push(termAvg === null ? '' : termAvg);
+    ws.addRow(rowData);
+  });
 
-    // Data
-    learners.forEach((l, idx) => {
-      const row = [idx + 1, l.lin, l.name];
-      let termSum = 0, termCount = 0;
-      schema.subjects.forEach(sc => {
-        const scores = months
-          .map(m => AppState.marks.ca?.[l.lin]?.[sc]?.[m])
-          .filter(v => typeof v === 'number');
-        months.forEach(m => {
-          const v = AppState.marks.ca?.[l.lin]?.[sc]?.[m];
-          row.push(typeof v === 'number' ? v : '');
-          if (typeof v === 'number') { termSum += v; termCount++; }
-        });
-        const subjAvg = scores.length ? +(scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(1) : '';
-        row.push(subjAvg);
-      });
-      row.push(termCount ? +(termSum / termCount).toFixed(1) : '');
-      ws.addRow(row);
-    });
-
-    const buf = await wb.xlsx.writeBuffer();
-    this._download(buf, `CA_${className}_FullTerm_${session.emis}.xlsx`);
-  },
+  const buf = await wb.xlsx.writeBuffer();
+  this._download(buf, `CA_${className}_FullTerm_${session.emis}.xlsx`);
+},
 };

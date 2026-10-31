@@ -135,117 +135,159 @@ export const MarksUI = {
     else this._renderCaFull(cls);
   },
 
-  _renderCaDaily(cls) {
-    const session = AppState.currentSession;
-    const schema = MarksService.schemaForClass(cls);
-    if (!schema) return this._placeholder('ca-view-daily', `No schema for ${cls}.`);
+_renderCaDaily(cls) {
+  const session = AppState.currentSession;
+  const schema = MarksService.schemaForClass(cls);
+  if (!schema) return this._placeholder('ca-view-daily', `No schema for ${cls}.`);
 
-    const month = document.getElementById('caMonthSelect')?.value || MarksService.monthsForCurrentTerm()[0];
-    const learners = LearnerService.listBySchool(session.emis, cls);
-    const subjects = schema.subjects.map(sc => SUBJECT_BY_CODE[sc]);
+  const month = document.getElementById('caMonthSelect')?.value || MarksService.monthsForCurrentTerm()[0];
+  const learners = LearnerService.listBySchool(session.emis, cls);
+  const subjects = schema.subjects.map(sc => SUBJECT_BY_CODE[sc]);
 
-    const wrap = document.getElementById('ca-view-daily');
-    if (!learners.length) return this._placeholder('ca-view-daily', 'No active learners in this class.');
+  const wrap = document.getElementById('ca-view-daily');
+  if (!learners.length) return this._placeholder('ca-view-daily', 'No active learners in this class.');
 
-    const headCells = subjects.map(s => `<th class="py-2 px-2 text-center text-[11px]">${escapeHtml(s.short)} <span class="text-slate-400 font-normal">/${CA_MAX}</span></th>`).join('');
+  // Build ranking for this month
+  const ranked = MarksService.rankClassCAMonth(session.emis, cls, month);
+  const summary = MarksService.summarizeCA(ranked);
 
-    const rows = learners.map(l => {
-      const cells = subjects.map(s => {
-        const v = MarksService.getCaScore(l.lin, s.code, month);
-        const val = (v === null || v === undefined) ? '' : v;
-        return `<td class="py-1 px-1 text-center">
-          <input type="number" min="0" max="${CA_MAX}" value="${val}" data-ca
-            data-lin="${escapeHtml(l.lin)}" data-sc="${s.code}" data-month="${escapeHtml(month)}"
-            class="w-14 px-1.5 py-1 text-xs border rounded text-center font-mono">
-        </td>`;
-      }).join('');
-      return `<tr class="border-b border-slate-100 hover:bg-slate-50">
-        <td class="py-1 px-3 font-mono text-navy-800 font-bold text-xs">${escapeHtml(l.lin)}</td>
-        <td class="py-1 px-3 text-xs font-semibold text-slate-800">${escapeHtml(l.name)}</td>
-        ${cells}
-      </tr>`;
+  const headCells = subjects.map(s => 
+    `<th class="py-2 px-2 text-center text-[11px]">${escapeHtml(s.short)} <span class="text-slate-400 font-normal">/100</span></th>`
+  ).join('');
+
+  const rows = ranked.map(r => {
+    const l = r.learner;
+    const cells = subjects.map(s => {
+      const v = MarksService.getCaScore(l.lin, s.code, month);
+      const val = (v === null || v === undefined) ? '' : v;
+      return `<td class="py-1 px-1 text-center">
+        <input type="number" min="0" max="${CA_MAX}" value="${val}" data-ca
+          data-lin="${escapeHtml(l.lin)}" data-sc="${s.code}" data-month="${escapeHtml(month)}"
+          class="w-14 px-1.5 py-1 text-xs border rounded text-center font-mono">
+      </td>`;
     }).join('');
 
-    wrap.innerHTML = `
-      <div class="p-4 bg-slate-50 rounded-lg border border-slate-200 mb-3 text-xs text-slate-600">
-        Enter scores for whichever subjects were administered in <strong>${escapeHtml(month)}</strong>.
-        Leave a cell blank if the subject was not tested. Max per subject: <strong>${CA_MAX}</strong>.
+    return `<tr class="border-b border-slate-100 hover:bg-slate-50" data-lin="${escapeHtml(l.lin)}">
+      <td class="py-1 px-2 text-center font-black text-navy-800">${r.position}</td>
+      <td class="py-1 px-3 font-mono text-[11px]">${escapeHtml(l.lin)}</td>
+      <td class="py-1 px-3 text-xs font-semibold text-slate-800">${escapeHtml(l.name)}</td>
+      ${cells}
+      <td class="py-1 px-2 text-center font-bold text-navy-900">${r.total}/${r.maxTotal}</td>
+      <td class="py-1 px-2 text-center font-mono">${r.avgPercent}%</td>
+      <td class="py-1 px-2 text-center"><span class="px-2 py-0.5 rounded font-bold text-xs ${r.gradeColor}">${r.grade}</span></td>
+      <td class="py-1 px-2 text-center font-semibold ${r.status === 'Pass' ? 'text-emerald-700' : 'text-red-600'}">${r.status}</td>
+    </tr>`;
+  }).join('');
+
+  wrap.innerHTML = `
+    <div class="p-3 bg-slate-50 rounded border border-slate-200 mb-3 text-xs text-slate-600">
+      Enter scores for whichever subjects were administered in <strong>${escapeHtml(month)}</strong>.
+      Leave a cell blank if the subject was not tested. Max per subject: <strong>${CA_MAX}</strong>.
+      Learners are ranked by total for the month.
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
+      <div class="bg-blue-50 border border-blue-200 p-3 rounded-lg">
+        <div class="text-[10px] font-bold text-blue-700 uppercase">Total Entered</div>
+        <div class="text-xl font-black text-navy-800">${summary.total}</div>
       </div>
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead class="bg-slate-100 text-slate-700 font-bold">
-            <tr>
-              <th class="py-2 px-3">LIN</th>
-              <th class="py-2 px-3">Name</th>
-              ${headCells}
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>`;
+      <div class="bg-slate-50 border border-slate-200 p-3 rounded-lg">
+        <div class="text-[10px] font-bold text-slate-700 uppercase">Total Sat</div>
+        <div class="text-xl font-black text-navy-800">${summary.sat}</div>
+      </div>
+      <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
+        <div class="text-[10px] font-bold text-emerald-700 uppercase">Total Passed</div>
+        <div class="text-xl font-black text-emerald-700">${summary.passed}</div>
+      </div>
+      <div class="bg-amber-50 border border-amber-200 p-3 rounded-lg">
+        <div class="text-[10px] font-bold text-amber-700 uppercase">Pass Rate</div>
+        <div class="text-xl font-black text-amber-700">${summary.passRate}%</div>
+      </div>
+    </div>
 
-    this._wireAutoSave(wrap, 'ca');
-  },
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead class="bg-slate-100 text-slate-700 font-bold">
+          <tr>
+            <th class="py-2 px-2 text-center">Pos</th>
+            <th class="py-2 px-3">LIN</th>
+            <th class="py-2 px-3">Name</th>
+            ${headCells}
+            <th class="py-2 px-2 text-center">Total</th>
+            <th class="py-2 px-2 text-center">Avg</th>
+            <th class="py-2 px-2 text-center">Grade</th>
+            <th class="py-2 px-2 text-center">Status</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
 
-  _renderCaFull(cls) {
-    const session = AppState.currentSession;
-    const schema = MarksService.schemaForClass(cls);
-    if (!schema) return this._placeholder('ca-view-full', `No schema for ${cls}.`);
+  this._wireAutoSave(wrap, 'ca');
+},
 
-    const months = MarksService.monthsForCurrentTerm();
-    const learners = LearnerService.listBySchool(session.emis, cls);
-    const wrap = document.getElementById('ca-view-full');
-    if (!learners.length) return this._placeholder('ca-view-full', 'No active learners in this class.');
+_renderCaFull(cls) {
+  const session = AppState.currentSession;
+  const schema = MarksService.schemaForClass(cls);
+  if (!schema) return this._placeholder('ca-view-full', `No schema for ${cls}.`);
 
-    const blocks = learners.map(l => {
-      const rows = schema.subjects.map(sc => {
-        const s = SUBJECT_BY_CODE[sc];
-        const cells = months.map(m => {
-          const v = MarksService.getCaScore(l.lin, sc, m);
-          return `<td class="py-1 px-2 text-center font-mono">${(v === null || v === undefined) ? '—' : v}</td>`;
-        }).join('');
-        const avg = MarksService.caSubjectAverage(l.lin, sc, months);
-        return `<tr class="border-b border-slate-100">
-          <td class="py-1 px-3 text-slate-700 font-semibold">${escapeHtml(s.short)}</td>
-          ${cells}
-          <td class="py-1 px-2 text-center font-bold text-navy-800">${avg ?? '—'}</td>
-        </tr>`;
+  const months = MarksService.monthsForCurrentTerm();
+  const wrap = document.getElementById('ca-view-full');
+  const learners = LearnerService.listBySchool(session.emis, cls);
+  if (!learners.length) return this._placeholder('ca-view-full', 'No active learners in this class.');
+
+  const blocks = learners.map(l => {
+    const rows = schema.subjects.map(sc => {
+      const s = SUBJECT_BY_CODE[sc];
+      const cells = months.map(m => {
+        const v = MarksService.getCaScore(l.lin, sc, m);
+        return `<td class="py-1 px-2 text-center font-mono">${(v === null || v === undefined) ? '—' : v}</td>`;
       }).join('');
-
-      const monthCells = months.map(m => {
-        const avg = MarksService.caMonthAverage(l.lin, schema.subjects, m);
-        return `<td class="py-1 px-2 text-center font-mono text-slate-600">${avg ?? '—'}</td>`;
-      }).join('');
-      const termAvg = MarksService.caTermAverage(l.lin, schema.subjects, months);
-
-      return `<tr class="bg-slate-50 border-y-2 border-slate-200">
-        <td colspan="99" class="py-2 px-3 text-xs font-bold text-navy-800">
-          ${escapeHtml(l.lin)} — ${escapeHtml(l.name)}
-        </td>
-      </tr>${rows}
-      <tr class="bg-blue-50/40">
-        <td class="py-1 px-3 text-[11px] font-bold text-blue-900">MONTH AVG</td>
-        ${monthCells}
-        <td class="py-1 px-2 text-center font-black text-blue-900">${termAvg ?? '—'}</td>
+      const avg = MarksService.caSubjectAverage(l.lin, sc, months);
+      return `<tr class="border-b border-slate-100">
+        <td class="py-1 px-3 text-slate-700 font-semibold">${escapeHtml(s.short)}</td>
+        ${cells}
+        <td class="py-1 px-2 text-center font-bold text-navy-800">${avg ?? '—'}</td>
       </tr>`;
     }).join('');
 
-    const head = months.map(m => `<th class="py-2 px-2 text-center text-[11px]">${escapeHtml(m)}</th>`).join('');
+    const monthCells = months.map(m => {
+      const avg = MarksService.caMonthAverage(l.lin, schema.subjects, m);
+      return `<td class="py-1 px-2 text-center font-mono text-slate-600">${avg ?? '—'}</td>`;
+    }).join('');
+    const termAvg = MarksService.caTermAverage(l.lin, schema.subjects, months);
 
-    wrap.innerHTML = `
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse text-xs">
-          <thead class="bg-slate-100 text-slate-700 font-bold">
-            <tr>
-              <th class="py-2 px-3">Subject</th>
-              ${head}
-              <th class="py-2 px-2 text-center">Avg</th>
-            </tr>
-          </thead>
-          <tbody>${blocks}</tbody>
-        </table>
-      </div>`;
-  },
+    return `<tr class="bg-slate-50 border-y-2 border-slate-200">
+      <td colspan="99" class="py-2 px-3 text-xs font-bold text-navy-800">
+        ${escapeHtml(l.lin)} — ${escapeHtml(l.name)}
+      </td>
+    </tr>${rows}
+    <tr class="bg-blue-50/40">
+      <td class="py-1 px-3 text-[11px] font-bold text-blue-900">MONTH AVG</td>
+      ${monthCells}
+      <td class="py-1 px-2 text-center font-black text-blue-900">${termAvg ?? '—'}</td>
+    </tr>`;
+  }).join('');
+
+  const head = months.map(m => `<th class="py-2 px-2 text-center text-[11px]">${escapeHtml(m)}</th>`).join('');
+
+  wrap.innerHTML = `
+    <div class="p-3 bg-slate-50 rounded border border-slate-200 mb-3 text-xs text-slate-600">
+      <strong>Full Term CA Audit</strong> — Shows scores per subject across the term with per-subject averages. Diagnostic only. To see rankings, use the <em>Export CA (This Month)</em> button.
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead class="bg-slate-100 text-slate-700 font-bold">
+          <tr>
+            <th class="py-2 px-3">Subject</th>
+            ${head}
+            <th class="py-2 px-2 text-center">Avg</th>
+          </tr>
+        </thead>
+        <tbody>${blocks}</tbody>
+      </table>
+    </div>`;
+},
 
   /* ---------- Exam / Mock ---------- */
   renderExamOrMock(type) {
@@ -486,8 +528,11 @@ export const MarksUI = {
   },
 
   _placeholder(panelId, msg) {
-    const wrap = document.getElementById(panelId)?.querySelector('.marks-grid-wrap');
-    if (wrap) wrap.innerHTML = `<p class="text-xs text-slate-400 italic p-4">${escapeHtml(msg)}</p>`;
+  const el = document.getElementById(panelId);
+  if (!el) return;
+  // The panel may BE the wrapper (ca-view-daily) or CONTAIN one (marks-panel-exam)
+  const target = el.querySelector('.marks-grid-wrap') || el;
+  target.innerHTML = `<p class="text-xs text-slate-400 italic p-4">${escapeHtml(msg)}</p>`;
   },
 };
 

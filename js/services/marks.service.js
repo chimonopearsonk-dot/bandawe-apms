@@ -9,7 +9,7 @@ import {
   GRADE_BANDS,
   CA_MAX,
 } from '../core/config.js';
-
+import { LearnerService } from './learner.service.js';
 /**
  * Marks domain service — Supabase-backed.
  *
@@ -202,6 +202,67 @@ export const MarksService = {
 
     return rows;
   },
+/**
+ * Rank learners by CA totals for a single month.
+ * Missing subjects = 0 in the total.
+ * Used for the monthly export only.
+ */
+rankClassCAMonth(emis, className, month) {
+  const schema = this.schemaForClass(className);
+  if (!schema) return [];
+
+  const learners = LearnerService.listBySchool(emis, className);
+
+  const rows = learners.map(l => {
+    const scores = schema.subjects.map(sc => {
+      const v = AppState.marks.ca?.[l.lin]?.[sc]?.[month];
+      return typeof v === 'number' ? v : null;
+    });
+
+    const subjectsSat = scores.filter(s => s !== null).length;
+    const total = scores.reduce((a, s) => a + (s || 0), 0);
+    const maxTotal = subjectsSat * 100;
+    const avgPercent = maxTotal > 0 ? +((total / maxTotal) * 100).toFixed(1) : 0;
+    const gradeInfo = this.grade(avgPercent);
+
+    return {
+      learner: l,
+      scores,
+      subjectsSat,
+      total,
+      maxTotal,
+      avgPercent,
+      grade: gradeInfo?.letter || '—',
+      status: gradeInfo?.status || '—',
+      gradeColor: gradeInfo?.color || '',
+    };
+  });
+
+  // Rank by total descending
+  rows.sort((a, b) => {
+    if (b.total !== a.total) return b.total - a.total;
+    return a.learner.name.localeCompare(b.learner.name);
+  });
+
+  let prevTotal = null, prevRank = 0;
+  rows.forEach((r, i) => {
+    if (r.total === prevTotal) { r.position = prevRank; }
+    else { r.position = i + 1; prevRank = r.position; prevTotal = r.total; }
+  });
+
+  return rows;
+},
+
+/**
+ * Compute the summary stats for a set of CA rows.
+ */
+summarizeCA(rankedRows) {
+  const total = rankedRows.length;
+  const sat = rankedRows.filter(r => r.subjectsSat > 0).length;
+  const passed = rankedRows.filter(r => r.subjectsSat > 0 && r.status === 'Pass').length;
+  const passRate = sat > 0 ? +((passed / sat) * 100).toFixed(1) : 0;
+  return { total, sat, passed, passRate };
+},
 
   /* ---------- BULK: CA ---------- */
   async bulkSetCa(rows) {
