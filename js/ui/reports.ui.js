@@ -65,40 +65,71 @@ export const ReportsUI = {
         : 'report-type-btn px-3 py-1.5 rounded-md text-slate-600 hover:bg-slate-200 text-xs font-semibold';
     });
   },
-
+  
   render() {
     const session = AppState.currentSession;
     if (!session) return;
     this._syncTypes();
-
-    this.selectedLin = null;
-    const iframe = document.getElementById('reportPreviewIframe');
-    const preview = document.getElementById('reportPreview');
-    if (iframe) { iframe.srcdoc = ''; iframe.classList.add('hidden'); }
-    if (preview) { preview.classList.remove('hidden'); preview.innerHTML = '<p class="text-xs text-slate-400 italic p-4">Select a class and learner to preview.</p>'; }
-    document.getElementById('reportRemarkEditor')?.classList.add('hidden');
 
     const classSel = document.getElementById('reportClassSelect');
     if (classSel && classSel.options.length <= 1) {
       classSel.innerHTML = '<option value="">-- Select Class --</option>' +
         CLASSES.map(c => `<option value="${c}">${c}</option>`).join('');
     }
-    const cls = classSel?.value;
+    const cls = classSel?.value || '';
+
+    // Class hint — clarifies that class-wide download doesn't need a learner
+    const learners = cls ? LearnerService.listBySchool(session.emis, cls) : [];
+    const hint = document.getElementById('reportClassHint');
+    if (hint) {
+      hint.textContent = !cls
+        ? ''
+        : `${learners.length} learner${learners.length === 1 ? '' : 's'} in ${cls}`;
+    }
+
+    // Preserve selectedLin only if it still exists in the current class
+    if (this.selectedLin && !learners.some(l => l.lin === this.selectedLin)) {
+      this.selectedLin = null;
+    }
+
+    // Rebuild the learner select
+    const sel = document.getElementById('reportStudentSelect');
+    if (sel) {
+      sel.innerHTML = '<option value="">-- Select Learner (optional) --</option>' +
+        learners.map(l => `<option value="${escapeHtml(l.lin)}"${l.lin === this.selectedLin ? ' selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.lin)})</option>`).join('');
+    }
+
+    // Show / hide preview based on current state — don't wipe on every render
+    const iframe = document.getElementById('reportPreviewIframe');
+    const preview = document.getElementById('reportPreview');
     if (!cls) {
-      document.getElementById('reportStudentSelect').innerHTML = '<option value="">-- Select Learner --</option>';
-      document.getElementById('reportPreview').innerHTML = '<p class="text-xs text-slate-400 italic p-4">Select a class, then a learner.</p>';
-      document.getElementById('reportRemarkEditor').classList.add('hidden');
+      if (iframe) { iframe.srcdoc = ''; iframe.classList.add('hidden'); }
+      if (preview) {
+        preview.classList.remove('hidden');
+        preview.innerHTML = '<p class="text-xs text-slate-400 italic p-4">Select a class to begin.</p>';
+      }
+      document.getElementById('reportRemarkEditor')?.classList.add('hidden');
       return;
     }
 
-    const learners = LearnerService.listBySchool(session.emis, cls);
-    const sel = document.getElementById('reportStudentSelect');
-    sel.innerHTML = '<option value="">-- Select Learner --</option>' +
-      learners.map(l => `<option value="${escapeHtml(l.lin)}"${l.lin === this.selectedLin ? ' selected' : ''}>${escapeHtml(l.name)} (${escapeHtml(l.lin)})</option>`).join('');
+    if (!this.selectedLin) {
+      if (iframe) { iframe.srcdoc = ''; iframe.classList.add('hidden'); }
+      if (preview) {
+        preview.classList.remove('hidden');
+        preview.innerHTML = `<p class="text-xs text-slate-500 italic p-4">
+          ${learners.length} learner${learners.length === 1 ? '' : 's'} in <strong>${escapeHtml(cls)}</strong>.
+          Preview a specific learner, or click <strong>Download All (Class)</strong> to export every card.
+        </p>`;
+      }
+      document.getElementById('reportRemarkEditor')?.classList.add('hidden');
+      return;
+    }
 
     this._renderRemarkEditor();
     this._renderPreview();
   },
+
+
 
   _renderRemarkEditor() {
     const wrap = document.getElementById('reportRemarkEditor');
@@ -182,24 +213,66 @@ export const ReportsUI = {
     const learners = LearnerService.listBySchool(session.emis, cls);
     if (!learners.length) return Toast.show('No learners in this class.', 'error');
 
-    const cards = learners.map(l => {
+    const cards = [];
+    const failures = [];
+    learners.forEach(l => {
       try {
         const html = ReportCardService.buildLearnerHtml(session.emis, l.lin, this.currentType);
-        // Strip outer <html> tags so we can stack them
-        return html.replace(/^[\s\S]*?<body[^>]*>/i, '').replace(/<\/body>[\s\S]*$/i, '');
+        cards.push(html.replace(/^[\s\S]*?<body[^>]*>/i, '').replace(/<\/body>[\s\S]*$/i, ''));
       } catch (err) {
-        return '';
+        failures.push({ lin: l.lin, name: l.name, error: err.message });
       }
-    }).filter(Boolean);
+    });
+
+    if (!cards.length) {
+      console.error('[reports] all learners failed to build:', failures);
+      return Toast.show(
+        `Could not build any report cards. First error: ${failures[0]?.error || 'unknown'}`,
+        'error'
+      );
+    }
+
+    if (failures.length) {
+      console.warn('[reports] some learners skipped:', failures);
+      Toast.show(
+        `Skipped ${failures.length} learner(s): ${failures.map(f => f.lin).join(', ')}`,
+        'info'
+      );
+    }
+
+        // Extract the <style>…</style> blocks from the first successful card
+    // and reuse them for the combined document (they were stripped when we
+    // removed the per-card <head>).
+    const firstFullHtml = (() => {
+      try {
+        return ReportCardService.buildLearnerHtml(
+          session.emis,
+          learners.find(l => cards.length && !failures.some(f => f.lin === l.lin))?.lin ||
+          learners[0].lin,
+          this.currentType
+        );
+      } catch { return ''; }
+    })();
+    const styles = [...firstFullHtml.matchAll(/<style[^>]*>[\s\S]*?<\/style>/gi)]
+      .map(m => m[0]).join('\n');
 
     const combined = `<!DOCTYPE html>
-<html><head><meta charset="UTF-8"><title>Report Cards — ${escapeHtml(cls)}</title>
-<style>@media print { .card { page-break-after: always; } .card:last-child { page-break-after: auto; } }</style>
-</head><body>${cards.join('<div style="height:24px"></div>')}</body></html>`;
-
+      <html><head><meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>Report Cards — ${escapeHtml(cls)}</title>
+      ${styles}
+      <style>
+        /* Page-break control between stacked cards */
+        @media print {
+          .card { page-break-after: always; }
+          .card:last-child { page-break-after: auto; }
+        }
+        body { background: #f1f5f9; }
+      </style>
+      </head><body>${cards.join('<div style="height:24px"></div>')}</body></html>`;
     const safeCls = cls.replace(/[^a-zA-Z0-9\-_]/g, '_');
-    this._downloadHtml(combined, `ReportCards_${safeCls}_${learners.length}_learners.html`);
-    Toast.show(`Downloaded ${learners.length} report cards.`, 'success');
+    this._downloadHtml(combined, `ReportCards_${safeCls}_${cards.length}_learners.html`);
+    Toast.show(`Downloaded ${cards.length} of ${learners.length} report cards.`, 'success');
   },
 
   _downloadHtml(html, filename) {

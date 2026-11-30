@@ -120,12 +120,11 @@ export const ReportCardService = {
     box-shadow: none;
     width: 100%;
     max-width: 100%;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
+    min-height: auto;
+    display: block;
     box-sizing: border-box;
   }
-  .card .content-grow { flex: 1; }
+  .card .content-grow { /* no flex stretch on mobile */ }
 
   @media (min-width: 640px) {
     body { padding: 24px; font-size: 14px; background: #f1f5f9; }
@@ -239,7 +238,7 @@ export const ReportCardService = {
 
   .signatures {
     display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;
-    margin-top: 20px; text-align: center; align-items: end;
+    margin-top: 16px; text-align: center; align-items: end;
   }
   @media (min-width: 640px) {
     .signatures { gap: 24px; margin-top: 32px; }

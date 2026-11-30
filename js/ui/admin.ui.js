@@ -74,6 +74,32 @@ export const AdminUI = {
     Events.on(EVT.SCHOOLS_CHANGED,  () => this._isOpen() && this.render());
     Events.on(EVT.PENDING_CHANGED,  () => this._isOpen() && this.render());
     Events.on(EVT.ANNOUNCE_CHANGED, () => this._isOpen() && this.render());
+    Events.on(EVT.LEARNERS_CHANGED, () => this._isOpen() && this._refreshAndRender());
+    Events.on(EVT.RESOURCES_CHANGED, () => this._isOpen() && this._renderResources());
+
+    // Resources (past papers + textbooks)
+    const resForm = document.getElementById('adminResourceForm');
+    if (resForm) {
+      resForm.addEventListener('submit', e => this._uploadResource(e));
+      this._populateResourceSelects();
+    }
+    document.getElementById('adminResourcesList')?.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-action="del-resource"]');
+      if (btn) await this._deleteResource(btn.dataset.id);
+    });
+
+  },
+  async refresh() {
+    try {
+      await Storage.loadAllLearnersForAdmin();
+    } catch (err) {
+      console.warn('[admin] refresh learners failed:', err.message);
+    }
+    this.render();
+  },
+
+  async _refreshAndRender() {
+    await this.refresh();
   },
 
   _isOpen() {
@@ -167,6 +193,7 @@ export const AdminUI = {
     this._renderNextOpening();
     this._renderBranding();
     this._renderSchemaEditor();
+    this._renderResources();
   },
 
   /* ---------- Approvals ---------- */
@@ -429,6 +456,73 @@ export const AdminUI = {
       await AdminService.deleteContact(id);
       Toast.show('Contact removed.', 'info');
     } catch (err) { Toast.show(err.message, 'error'); }
+  },
+
+    /* ---------- Resources ---------- */
+  _populateResourceSelects() {
+    const clsSel = document.getElementById('resClass');
+    const subSel = document.getElementById('resSubject');
+    if (clsSel && clsSel.options.length === 0) {
+      clsSel.innerHTML = CLASSES.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+    if (subSel && subSel.options.length === 0) {
+      subSel.innerHTML = SUBJECTS.map(s => `<option value="${s.code}">${s.short}</option>`).join('');
+    }
+  },
+
+  async _uploadResource(e) {
+    e.preventDefault();
+    const scope   = document.getElementById('resScope').value;
+    const cls     = document.getElementById('resClass').value;
+    const subject = document.getElementById('resSubject').value;
+    const title   = document.getElementById('resTitle').value.trim();
+    const year    = parseInt(document.getElementById('resYear').value, 10) || null;
+    const file    = document.getElementById('resFile').files?.[0];
+
+    if (!file) return Toast.show('Choose a PDF file.', 'error');
+    if (scope !== 'past_paper') document.getElementById('resYear').value = '';
+
+    try {
+      const { ResourceService } = await import('../services/resource.service.js');
+      await ResourceService.upload({ file, scope, cls, subject, title, year });
+      e.target.reset();
+      Toast.show('Resource uploaded.', 'success');
+      this._renderResources();
+    } catch (err) {
+      Toast.show(err.message, 'error');
+    }
+  },
+
+  async _deleteResource(id) {
+    if (!confirm('Delete this resource? The file will be removed permanently.')) return;
+    try {
+      const { ResourceService } = await import('../services/resource.service.js');
+      await ResourceService.remove(id);
+      Toast.show('Resource deleted.', 'info');
+      this._renderResources();
+    } catch (err) {
+      Toast.show(err.message, 'error');
+    }
+  },
+
+  _renderResources() {
+    const wrap = document.getElementById('adminResourcesList');
+    if (!wrap) return;
+    const items = AppState.resources || [];
+    if (!items.length) {
+      wrap.innerHTML = '<p class="text-xs text-slate-400 italic">No resources uploaded yet.</p>';
+      return;
+    }
+    wrap.innerHTML = items.map(r => `
+      <div class="p-2.5 bg-slate-50 rounded border flex items-center justify-between text-xs gap-2">
+        <div class="min-w-0">
+          <div class="font-bold text-navy-800 truncate">${escapeHtml(r.title)}</div>
+          <div class="text-[10px] text-slate-500">
+            ${r.scope === 'past_paper' ? 'Past Paper' : 'Textbook'} • ${escapeHtml(r.class)} • ${escapeHtml(r.subject)}${r.year ? ' • ' + r.year : ''} • ${r.size_kb || '?'} KB
+          </div>
+        </div>
+        <button data-action="del-resource" data-id="${r.id}" class="text-red-600 hover:text-red-800 font-bold text-[11px] shrink-0">Delete</button>
+      </div>`).join('');
   },
 
   /* ---------- Academic ---------- */

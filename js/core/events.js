@@ -24,6 +24,7 @@ export const EVT = {
   SCHOOLS_CHANGED:  'schools:changed',
   PENDING_CHANGED:  'pending:changed',
   ANNOUNCE_CHANGED: 'announcements:changed',
+  RESOURCES_CHANGED:'resources:changed',
   SESSION_CHANGED:  'session:changed',
   CONFIG_CHANGED:   'config:changed',
   MARKS_CHANGED: 'marks:changed',

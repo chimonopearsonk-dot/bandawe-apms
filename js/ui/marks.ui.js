@@ -47,9 +47,14 @@ export const MarksUI = {
     }
     month?.addEventListener('change', () => this.render());
 
-    // Bulk upload input
+        // Bulk upload input
     document.getElementById('marksBulkInput')?.addEventListener('change', e => {
       this._handleBulk(e.target.files[0]);
+    });
+
+    // Download template (per subtab: ca | exam | mock)
+    document.getElementById('btnDownloadMarksTemplate')?.addEventListener('click', () => {
+      this._handleDownloadTemplate();
     });
 
     Events.on(EVT.MARKS_CHANGED, () => { /* silent — cells already show their own state */ });
@@ -474,6 +479,70 @@ _renderCaFull(cls) {
       if (inp) inp.value = '';
     }
   },
+  
+  /* ---------- download template ---------- */
+  _handleDownloadTemplate() {
+    const session = AppState.currentSession;
+    if (!session) return Toast.show('Sign in first.', 'error');
+
+    const cls = document.getElementById('marksClassFilter')?.value;
+    if (!cls) return Toast.show('Select a class first to build the correct template.', 'error');
+
+    const schema = MarksService.schemaForClass(cls);
+    if (!schema) return Toast.show(`No exam schema configured for ${cls}.`, 'error');
+
+    const learners = LearnerService.listBySchool(session.emis, cls);
+    if (!learners.length) return Toast.show(`No active learners in ${cls}.`, 'error');
+
+    // Human-readable subject labels for the header (round-trips via resolveSubjectCode)
+    const labels = schema.subjects.map(sc => SUBJECT_BY_CODE[sc]?.short || sc);
+
+    // CSV helper: escape values containing commas/quotes
+    const esc = v => {
+      const s = String(v ?? '');
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
+    if (this.currentSubTab === 'exam' || this.currentSubTab === 'mock') {
+      // Pivot: one row per learner, one column per subject
+      const header = ['LIN', 'Name', ...labels].join(',');
+      const rows = learners.map(l =>
+        [l.lin, esc(l.name), ...schema.subjects.map(() => '')].join(',')
+      );
+      const csv = [header, ...rows].join('\n') + '\n';
+      const tag = this.currentSubTab === 'exam' ? 'EndOfTerm' : 'Mock';
+      this._downloadCsv(csv, `${tag}_Template_${cls.replace(/\s+/g,'')}_${AppState.academicConfig.year}.csv`);
+      Toast.show(`${tag} template downloaded (${schema.subjects.length} subjects, max ${schema.maxPerSubject} each).`, 'success');
+      return;
+    }
+
+    // CA: wide-by-month per subject
+    const months = MarksService.monthsForCurrentTerm();
+    if (!months.length) return Toast.show('No assessment months configured for the current term.', 'error');
+
+    const header = ['LIN', 'Name', 'Subject', ...months].join(',');
+    const rows = [];
+    learners.forEach(l => {
+      schema.subjects.forEach((sc, i) => {
+        rows.push([l.lin, esc(l.name), esc(labels[i]), ...months.map(() => '')].join(','));
+      });
+    });
+    const csv = [header, ...rows].join('\n') + '\n';
+    this._downloadCsv(csv, `CA_Template_${cls.replace(/\s+/g,'')}_${AppState.academicConfig.term.replace(/\s+/g,'')}.csv`);
+    Toast.show(`CA template downloaded (${schema.subjects.length} subjects × ${months.length} months, max ${CA_MAX} each).`, 'success');
+  },
+
+  _downloadCsv(csv, filename) {
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 500);
+  },
 
   _normalizeCaRows(rows, fallbackMonth) {
     const out = [];
@@ -519,10 +588,17 @@ _renderCaFull(cls) {
   },
 
   _normalizeExamRows(rows, cls) {
+    const schema = MarksService.schemaForClass(cls);
+    const validCodes = new Set(schema?.subjects || []);
     return rows.map(row => {
-      const out = { ...row };
-      const lin = pickField(row, ['lin', 'id']);
-      out.__lin = lin || '';
+      const out = {};
+      out.__lin = pickField(row, ['lin', 'id']);
+
+      // Map any matching subject header to its canonical code
+      Object.keys(row).forEach(k => {
+        const sc = resolveSubjectCode(k);
+        if (sc && validCodes.has(sc)) out[sc] = row[k];
+      });
       return out;
     });
   },

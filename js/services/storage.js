@@ -1,5 +1,6 @@
 import { AppState, LSKEYS, readLocal } from '../core/state.js';
 import { supabase, requireAuth } from '../core/supabase.js';
+import { DB } from './db.js';
 
 /**
  * Storage service — Supabase-backed.
@@ -89,6 +90,9 @@ export const Storage = {
         supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('images').select('*').eq('scope', 'emblem'),
         supabase.rpc('zonal_stats'),
+        supabase.from('resources').select('*')
+        .order('scope').order('class').order('subject')
+        .order('year', { ascending: false }),
       ]);
 
       if (zonesRes.data)         AppState.zones = zonesRes.data.map(z => ({ code: z.code, name: z.name, emisPrefix: z.emis_prefix }));
@@ -108,18 +112,29 @@ export const Storage = {
       if (zonalRes.data) {
         AppState.zonalStats = zonalRes.data;
       }
+      if (resourcesRes?.data) 
+        AppState.resources = resourcesRes.data;
     } catch (err) {
       console.warn('[storage] loadPublic failed:', err.message);
     }
   },
+
+  async loadResources() {
+    const { data, error } = await supabase
+      .from('resources').select('*')
+      .order('scope').order('class').order('subject')
+      .order('year', { ascending: false });
+    if (error) throw new Error('loadResources: ' + error.message);
+    AppState.resources = data || [];
+    this._cacheLocal(LSKEYS.resources, AppState.resources);
+  },
+
     /** Load ALL learners across ALL schools — superadmin only. */
   async loadAllLearnersForAdmin() {
     const { data, error } = await DB.from('learners').select('*');
-    if (error) {
-      console.warn('[storage] loadAllLearnersForAdmin failed:', error.message);
-      return;
-    }
+    if (error) throw new Error('loadAllLearnersForAdmin: ' + error.message);
     AppState.allLearners = (data || []).map(shapeLearner);
+    return AppState.allLearners;
   },
 
   async _loadSchoolData(emis) {
@@ -182,6 +197,7 @@ export const Storage = {
     AppState.nextOpening = readLocal(LSKEYS.nextOpening, { date: '', note: '' });
     AppState.customSchema = readLocal(LSKEYS.customSchema, {});
     AppState.academicConfig = readLocal(LSKEYS.academic, AppState.academicConfig);
+    AppState.resources = readLocal(LSKEYS.resources, []);
   },
 
   /* ---------- LEARNERS ---------- */

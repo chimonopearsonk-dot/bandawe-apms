@@ -10,7 +10,7 @@ import { ReportsUI } from './reports.ui.js';
 import { SettingsUI } from './settings.ui.js';
 import { AdminUI } from './admin.ui.js';
 import { escapeHtml, fmtDate } from './helpers.js';
-
+import { CLASSES, SUBJECTS } from '../core/config.js';
 export const Controller = {
 
   init() {
@@ -27,6 +27,34 @@ export const Controller = {
     ReportsUI.init();
     SettingsUI.init();
     AdminUI.init();
+
+    // Landing resources: tab + filter wiring
+    document.querySelectorAll('.res-tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this._resScope = btn.dataset.resTab;
+        document.querySelectorAll('.res-tab-btn').forEach(b => {
+          const on = b.dataset.resTab === this._resScope;
+          b.className = on
+            ? 'res-tab-btn px-3 py-1 rounded text-[11px] font-bold bg-navy-800 text-white'
+            : 'res-tab-btn px-3 py-1 rounded text-[11px] font-semibold text-slate-600 hover:bg-slate-200';
+        });
+        this.renderLandingResources();
+      });
+    });
+    const rc = document.getElementById('resLandingClass');
+    if (rc && rc.options.length === 0) {
+      rc.innerHTML = '<option value="">All Classes</option>' +
+        CLASSES.map(c => `<option value="${c}">${c}</option>`).join('');
+    }
+    const rs = document.getElementById('resLandingSubject');
+    if (rs && rs.options.length === 0) {
+      rs.innerHTML = '<option value="">All Subjects</option>' +
+        SUBJECTS.map(s => `<option value="${s.code}">${s.short}</option>`).join('');
+    }
+    rc?.addEventListener('change', () => this.renderLandingResources());
+    rs?.addEventListener('change', () => this.renderLandingResources());
+
+    Events.on(EVT.RESOURCES_CHANGED, () => this.renderLandingResources());
 
     Events.on(EVT.SCHOOLS_CHANGED,  () => { this.renderLandingPage(); this.renderFooterTechSupport(); });
     Events.on(EVT.PENDING_CHANGED,  () => { this.renderLandingPage(); });
@@ -97,7 +125,10 @@ export const Controller = {
   }
   this.showModal('adminLoginModal');
   },
-  showAdminConsole() { this.showModal('adminModal'); AdminUI.render(); },
+  async showAdminConsole() {
+    this.showModal('adminModal');
+    await AdminUI.refresh();
+  },
   showSchoolSettings() { this.showModal('schoolSettingsModal'); SettingsUI.render(); },
 
   /* ---------- landing ---------- */
@@ -106,7 +137,8 @@ export const Controller = {
     this.renderLandingAnnouncements();
     this.renderZonalStats();
     this.renderNextOpeningBanner();
-    this.renderBrandLogo();  
+    this.renderBrandLogo(); 
+    this.renderLandingResources(); 
   },
 
   renderNextOpeningBanner() {
@@ -165,6 +197,38 @@ export const Controller = {
         this.showView('login');
       });
     });
+  },
+
+  _resScope: 'past_paper',
+
+  renderLandingResources() {
+    const list = document.getElementById('landingResourcesList');
+    if (!list) return;
+
+    const cls  = document.getElementById('resLandingClass')?.value || '';
+    const subj = document.getElementById('resLandingSubject')?.value || '';
+    const scope = this._resScope || 'past_paper';
+
+    const items = (AppState.resources || []).filter(r =>
+      r.scope === scope &&
+      (!cls || r.class === cls) &&
+      (!subj || r.subject === subj)
+    ).sort((a, b) => (b.year || 0) - (a.year || 0) || a.title.localeCompare(b.title));
+
+    if (!items.length) {
+      list.innerHTML = '<p class="text-xs text-slate-400 italic p-4">No resources available yet.</p>';
+      return;
+    }
+    list.innerHTML = items.map(r => `
+      <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener"
+         class="p-3 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200 flex items-center justify-between gap-2 text-xs transition">
+        <div class="min-w-0">
+          <div class="font-bold text-navy-800 truncate">${escapeHtml(r.title)}</div>
+          <div class="text-[10px] text-slate-500">${escapeHtml(r.class)} · ${escapeHtml(r.subject)}${r.year ? ' · ' + r.year : ''} · ${r.size_kb || '?'} KB</div>
+        </div>
+        <i class="fa-solid fa-file-pdf text-red-500"></i>
+      </a>
+    `).join('');
   },
 
   renderLandingAnnouncements() {

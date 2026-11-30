@@ -173,8 +173,12 @@ async function boot() {
 
       // Load data for the console — but DO NOT create a school session
       await Storage.loadAll();
-      try { await Storage.loadAllLearnersForAdmin(); } catch (err) { console.warn(err); }
-
+      try {
+        await Storage.loadAllLearnersForAdmin();
+      } catch (err) {
+        console.error('[admin login] loadAllLearnersForAdmin failed:', err);
+        Toast.show('Warning: could not load all learners. ' + err.message, 'error');
+      }
       // Keep the session in Supabase only, not in AppState.currentSession
       // This means the header stays in "logged out" mode, and Dashboard/Settings buttons stay hidden
       AppState.currentSession = null;

@@ -139,6 +139,23 @@
                             </div>
                         </div>
                     </div>
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3 mb-3">
+                            <h3 class="font-bold text-navy-800 text-sm flex items-center space-x-2">
+                                <i class="fa-solid fa-book-open text-gold-500"></i>
+                                <span>Past Papers &amp; Textbooks</span>
+                            </h3>
+                            <div class="flex gap-1 bg-slate-100 p-1 rounded-lg" id="landingResTabs">
+                                <button data-res-tab="past_paper" class="res-tab-btn px-3 py-1 rounded text-[11px] font-bold bg-navy-800 text-white">Past Papers</button>
+                                <button data-res-tab="textbook"   class="res-tab-btn px-3 py-1 rounded text-[11px] font-semibold text-slate-600 hover:bg-slate-200">Textbooks</button>
+                            </div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 mb-3">
+                                <select id="resLandingClass" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-navy-800 bg-slate-50"></select>
+                                <select id="resLandingSubject" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-navy-800 bg-slate-50"></select>
+                            </div>
+                            <div id="landingResourcesList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+                    </div>
 
                     <div class="space-y-6">
                         <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5">
@@ -453,6 +470,9 @@
                             <button onclick="document.getElementById('marksBulkInput').click()" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 shadow-sm">
                                 <i class="fa-solid fa-file-import"></i> Bulk Upload
                             </button>
+                            <button id="btnDownloadMarksTemplate" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs px-3 py-1.5 rounded-lg border border-slate-300 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-download text-slate-500"></i> Download Template
+                            </button>
                         </div>
                     </div>
 
@@ -603,6 +623,7 @@
                             <select id="reportStudentSelect" class="text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold text-navy-800 bg-slate-50 min-w-[220px]">
                                 <option value="">-- Select Learner --</option>
                             </select>
+                            <span id="reportClassHint" class="text-[11px] text-slate-500 font-semibold"></span>
                         </div>
                     </div>
 
@@ -638,7 +659,7 @@
                 <div id="reportPreview" class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
                     <p class="text-xs text-slate-400 italic p-4">Select a class and learner to preview.</p>
                 </div>
-                <iframe id="reportPreviewIframe" class="hidden w-full rounded-xl border border-slate-200 shadow-sm bg-white" style="height:1100px;"></iframe>
+                <iframe id="reportPreviewIframe" class="hidden w-full rounded-xl border border-slate-200 shadow-sm bg-white" style="height:1000px;"></iframe>
                 <button id="btnCloseReportPreview" class="hidden mt-3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-xs px-4 py-2 rounded-lg transition">
                     <i class="fa-solid fa-xmark mr-1"></i> Close Preview
                 </button>
@@ -843,6 +864,9 @@
                     <button data-admin-tab="announcements" class="admin-tab-btn w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 flex items-center gap-2">
                         <i class="fa-solid fa-bullhorn"></i> Zonal Bulletins
                     </button>
+                    <button data-admin-tab="resources" class="admin-tab-btn w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 flex items-center gap-2">
+                        <i class="fa-solid fa-book-open"></i> Past Papers &amp; Textbooks
+                    </button>
                     <button data-admin-tab="contacts" class="admin-tab-btn w-full text-left px-3 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200 flex items-center gap-2">
                         <i class="fa-solid fa-headset"></i> Support Contacts
                     </button>
@@ -990,6 +1014,44 @@
                             <button type="submit" class="bg-gold-500 text-navy-900 font-bold text-xs px-4 py-1.5 rounded">Post Bulletin</button>
                         </form>
                         <div id="adminAnnouncementsList" class="space-y-2"></div>
+                    </div>
+                    <div id="adminTabContent-resources" class="admin-tab-content hidden space-y-4">
+                        <h4 class="font-bold text-navy-800 text-sm border-b pb-2">Upload Past Paper or Textbook</h4>
+                        <form id="adminResourceForm" class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded border">
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase mb-1">Type</label>
+                                <select id="resScope" class="w-full px-2.5 py-1.5 text-xs border rounded font-semibold">
+                                    <option value="past_paper">Past Paper</option>
+                                    <option value="textbook">Textbook</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase mb-1">Class</label>
+                                <select id="resClass" class="w-full px-2.5 py-1.5 text-xs border rounded font-semibold"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase mb-1">Subject</label>
+                                <select id="resSubject" class="w-full px-2.5 py-1.5 text-xs border rounded font-semibold"></select>
+                            </div>
+                            <div>
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase mb-1">Year (past papers only)</label>
+                                <input type="number" id="resYear" min="2000" max="2100" placeholder="e.g. 2024" class="w-full px-2.5 py-1.5 text-xs border rounded font-mono">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase mb-1">Title</label>
+                                <input type="text" id="resTitle" required placeholder="e.g. PSLCE English 2024" class="w-full px-2.5 py-1.5 text-xs border rounded">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label class="block text-[10px] font-bold text-slate-700 uppercase mb-1">PDF File (max 20 MB)</label>
+                                <input type="file" id="resFile" accept="application/pdf" required class="w-full text-xs">
+                            </div>
+                            <div class="sm:col-span-2 text-right">
+                                <button type="submit" class="bg-navy-800 text-white font-bold text-xs px-4 py-1.5 rounded">
+                                    <i class="fa-solid fa-upload mr-1"></i> Upload Resource
+                                </button>
+                            </div>
+                        </form>
+                        <div id="adminResourcesList" class="space-y-2"></div>
                     </div>
 
                     <!-- Contacts -->

@@ -23,9 +23,9 @@ function stripRedirected(response) {
  * Bump CACHE_VERSION whenever you deploy changes so clients pick them up.
  */
 
-const CACHE_VERSION = 'bandawe-apms-v11';
+const CACHE_VERSION = 'bandawe-apms-v12';
 
-const PRECACHE_URLS = [
+ const PRECACHE_URLS = [
   './',
   './manifest.json',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',

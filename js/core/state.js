@@ -15,6 +15,7 @@ export const AppState = {
   schools: [],
   pendingApprovals: [],
   announcements: [],
+  resources: [],
   techSupportContacts: [],
 
   learners: [],
@@ -37,6 +38,7 @@ export const LSKEYS = {
   schools:       'zonal_schools',
   pending:       'zonal_pending_approvals',
   announcements: 'zonal_announcements',
+  resources:     'zonal_resources',
   tech:          'zonal_tech_contacts',
   learners:      'zonal_learners',
   counters:      'zonal_lin_counters',
