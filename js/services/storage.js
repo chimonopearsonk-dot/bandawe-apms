@@ -82,7 +82,7 @@ export const Storage = {
   },
   async loadPublic() {
     try {
-      const [zonesRes, schoolsRes, announcementsRes, contactsRes, settingsRes, imagesRes, zonalRes] = await Promise.all([
+      const [zonesRes, schoolsRes, announcementsRes, contactsRes, settingsRes, imagesRes, zonalRes, resourcesRes] = await Promise.all([
         supabase.from('zones').select('*'),
         supabase.from('schools').select('*'),
         supabase.from('announcements').select('*').order('posted_at', { ascending: false }),
