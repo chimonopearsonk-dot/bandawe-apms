@@ -130,7 +130,17 @@ export const Controller = {
     await AdminUI.refresh();
   },
   showSchoolSettings() { this.showModal('schoolSettingsModal'); SettingsUI.render(); },
-
+  async showResourcesModal() {
+    this.showModal('resourcesModal');
+    // If resources haven't been loaded yet (e.g. first paint failure),
+    // try once more before rendering. Non-blocking.
+    if (!AppState.resources?.length) {
+      try { await Storage.loadResources(); } catch (err) {
+        console.warn('[resources] lazy load failed:', err.message);
+      }
+    }
+    this.renderLandingResources();
+  },
   /* ---------- landing ---------- */
   renderLandingPage() {
     this.renderSchoolsTable();
@@ -138,7 +148,6 @@ export const Controller = {
     this.renderZonalStats();
     this.renderNextOpeningBanner();
     this.renderBrandLogo(); 
-    this.renderLandingResources(); 
   },
 
   renderNextOpeningBanner() {
