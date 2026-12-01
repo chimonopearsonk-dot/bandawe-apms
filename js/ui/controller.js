@@ -241,21 +241,61 @@ export const Controller = {
   },
 
   renderLandingAnnouncements() {
-    const c = document.getElementById('landingAnnouncementsList');
-    if (!c) return;
-    if (!AppState.announcements.length) {
-      c.innerHTML = '<p class="text-xs text-slate-400 italic">No current announcements.</p>';
-      return;
-    }
-    c.innerHTML = AppState.announcements.map(a => `
-      <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1">
-        <div class="flex items-center justify-between text-navy-800 font-bold">
-          <span>${escapeHtml(a.title)}</span>
-          <span class="text-[10px] text-slate-400 font-normal">${escapeHtml(a.date)}</span>
-        </div>
-        <p class="text-slate-600 text-[11px] leading-relaxed">${escapeHtml(a.body)}</p>
+  const c = document.getElementById('landingAnnouncementsList');
+  if (!c) return;
+  if (!AppState.announcements.length) {
+    c.innerHTML = '<p class="text-xs text-slate-400 italic">No current announcements.</p>';
+    this._updateAnnouncementsBadge();
+    return;
+  }
+  c.innerHTML = AppState.announcements.map(a => `
+    <div class="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1">
+      <div class="flex items-center justify-between text-navy-800 font-bold">
+        <span>${escapeHtml(a.title)}</span>
+        <span class="text-[10px] text-slate-400 font-normal">${escapeHtml(a.date)}</span>
       </div>
-    `).join('');
+      <p class="text-slate-600 text-[11px] leading-relaxed">${escapeHtml(a.body)}</p>
+    </div>
+  `).join('');
+  this._updateAnnouncementsBadge();
+  },
+  _updateAnnouncementsBadge() {
+  const badge = document.getElementById('announcementsBadge');
+  const countEl = document.getElementById('announcementsBadgeCount');
+  if (!badge || !countEl) return;
+
+  // Read the timestamp from the *previous* visit
+  let lastVisitAt = null;
+  try {
+    const raw = localStorage.getItem('bz_announcements_last_visit');
+    if (raw) lastVisitAt = new Date(raw).getTime();
+  } catch {}
+
+  // Count announcements posted strictly after the previous visit.
+  // If there's no lastVisitAt (first ever visit), show 0 — nothing to
+  // compare against yet. The next visit will have something to compare.
+  let newCount = 0;
+  if (lastVisitAt && Array.isArray(AppState.announcements)) {
+    newCount = AppState.announcements.filter(a => {
+      const posted = a.postedAt ? new Date(a.postedAt).getTime()
+                                : new Date(a.date).getTime();
+      return Number.isFinite(posted) && posted > lastVisitAt;
+    }).length;
+  }
+
+  if (newCount > 0) {
+    countEl.textContent = newCount > 99 ? '99+' : newCount;
+    badge.classList.remove('hidden');
+    badge.classList.add('flex');
+  } else {
+    badge.classList.add('hidden');
+    badge.classList.remove('flex');
+  }
+
+  // Update lastVisitAt for the *next* visit
+  try {
+    localStorage.setItem('bz_announcements_last_visit', new Date().toISOString());
+  } catch {}
   },
 
   renderZonalStats() {

@@ -309,6 +309,7 @@ function shapeAnnouncement(r) {
   return {
     id: r.id, title: r.title, body: r.body,
     date: new Date(r.posted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    postedAt: r.posted_at,   
   };
 }
 function shapeContact(r) {
