@@ -187,7 +187,7 @@ export const LearnerService = {
 
     const insertRow = {
       lin, emis,
-      zone: zone || 'Bandawe',
+      zone: zone || (AppState.currentSession?.zone) || 'Unassigned',
       name: cleanName,
       gender,
       class: className,
@@ -284,7 +284,7 @@ export const LearnerService = {
         const lin = await this.generateLin(emis, cls);
         toInsert.push({
           lin, emis,
-          zone: zone || 'Bandawe',
+          zone: zone || (AppState.currentSession?.zone) || 'Unassigned',
           name: r.name,
           gender: r.gender,
           class: r.cls,

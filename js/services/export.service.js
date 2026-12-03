@@ -118,7 +118,7 @@ export const ExportService = {
     const headers = [
       examLabel,
       session.name,
-      `${session.zone || 'Bandawe'} Zone  ·  ${className}`,
+      `${session.zone || 'Unassigned'} Zone  ·  ${className}`,
       `Academic Year ${AppState.academicConfig.year}  ·  ${AppState.academicConfig.term}`,
     ];
 
@@ -360,7 +360,7 @@ async exportCaMonthly(session, className, month) {
   const headers = [
     `CONTINUOUS ASSESSMENT — ${month}`,
     session.name,
-    `${session.zone || 'Bandawe'} Zone · ${className}`,
+    `${session.zone || 'Unassigned'} Zone · ${className}`,
     `Academic Year ${AppState.academicConfig.year} · ${AppState.academicConfig.term}`,
   ];
   headers.forEach((txt, i) => {
@@ -453,7 +453,7 @@ async exportCaTerm(session, className, months) {
   const headers = [
     `CONTINUOUS ASSESSMENT — FULL TERM`,
     session.name,
-    `${session.zone || 'Bandawe'} Zone · ${className}`,
+    `${session.zone || 'Unassigned'} Zone · ${className}`,
     `Academic Year ${AppState.academicConfig.year} · ${AppState.academicConfig.term}`,
     `Months: ${months.join(' · ')}`,
   ];

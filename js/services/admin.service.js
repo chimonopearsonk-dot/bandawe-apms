@@ -59,7 +59,7 @@ export const AdminService = {
     if (readErr || !req) throw new Error('Request not found.');
 
     const { error: insErr } = await DB.from('schools').insert({
-      emis: req.emis, zone: req.zone || 'Bandawe', name: req.name,
+    emis: req.emis, zone: req.zone || 'Unassigned', name: req.name,
       contact_person: req.contact_person, phone: req.phone, email: req.email, verified: true,
     });
     if (insErr) throw new Error('Approve failed: ' + insErr.message);

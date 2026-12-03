@@ -291,8 +291,7 @@ export const ReportCardService = {
           <h1>${escapeHtml(school.name)}</h1>
           <h2>Ministry of Education Science &amp; Technology</h2>
           <div class="period">Academic Year ${escapeHtml(AppState.academicConfig.year)} · ${escapeHtml(AppState.academicConfig.term)}</div>
-          <div style="font-size:9px;color:#64748b;margin-top:3px;">EMIS: <strong>${escapeHtml(emis)}</strong> · ${escapeHtml(school.zone || 'Bandawe')} Zone</div>
-        </div>
+          <div style="font-size:9px;color:#64748b;margin-top:3px;">EMIS: <strong>${escapeHtml(emis)}</strong> · ${escapeHtml(school.zone || 'Unassigned')} Zone</div>
         ${headerLogoRight}
       </div>
 

@@ -231,11 +231,14 @@ async function boot() {
       const contactPerson = document.getElementById('regContactPerson').value.trim();
       const phone = document.getElementById('regPhone').value.trim();
       const email = document.getElementById('regEmail').value.trim();
+      const zone = document.getElementById('regZone').value.trim();
+
+      if (!zone) return Toast.show('Please enter your education zone.', 'error');
 
       const { supabase } = await import('./core/supabase.js');
       const { error } = await supabase.from('pending_schools').insert({
         emis, name, contact_person: contactPerson, phone, email,
-        zone: 'Bandawe',
+        zone: zone,
       });
 
       if (error) {
